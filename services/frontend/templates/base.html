@@ -7,18 +7,21 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <header class="topbar">
+  <header class="top">
     <a class="brand" href="{{ url_for('index') }}">RoomBook</a>
-    <nav>
+    <nav class="nav">
       <a href="{{ url_for('index') }}">Find a room</a>
       {% if user %}
         <a href="{{ url_for('my_bookings') }}">My bookings</a>
-        {% if user.role == 'admin' %}<a href="{{ url_for('admin_bookings') }}">All bookings</a><a href="{{ url_for('forecast') }}">Weather API</a>{% endif %}
-        <span class="who">{{ user.name }}{% if user.role == 'admin' %} (admin){% endif %}</span>
+        {% if user.role == 'admin' %}
+          <a href="{{ url_for('admin_bookings') }}">All bookings</a>
+          <a href="{{ url_for('forecast') }}">Weather API</a>
+        {% endif %}
+        <span class="who">{{ user.name }}{% if user.role == 'admin' %} · admin{% endif %}</span>
         <a href="{{ url_for('logout') }}">Log out</a>
       {% else %}
         <a href="{{ url_for('login') }}">Log in</a>
-        <a class="button small" href="{{ url_for('register') }}">Sign up</a>
+        <a class="btn" href="{{ url_for('register') }}">Sign up</a>
       {% endif %}
     </nav>
   </header>

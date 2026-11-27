@@ -1,61 +1,66 @@
 {% extends "base.html" %}
 {% block title %}Find a room{% endblock %}
 {% block content %}
-<h1>Book a conference room</h1>
-<p class="lead">Rooms are booked for a full day. The price includes a heating or cooling surcharge based on the forecast for that day.</p>
+<section class="hero">
+  <div class="hero-inner">
+    <h1>Find the right room, at the right price</h1>
+    <p>Book conference rooms across the UK for a full day. Pricing adjusts to the day's forecast, so heating and cooling are always covered.</p>
+  </div>
+  <form class="searchbar" method="get" action="{{ url_for('index') }}">
+    <div class="field"><label>Location</label>
+      <select name="location" required>
+        <option value="">Choose a city…</option>
+        {% for loc in locations %}
+          <option value="{{ loc.id }}" {% if selected.location == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>Date</label>
+      <input type="date" name="date" min="{{ today }}" value="{{ selected.date }}" required>
+    </div>
+    <div class="field"><label>Guests</label>
+      <input type="number" name="min_capacity" min="1" value="{{ selected.min_capacity }}" placeholder="Any">
+    </div>
+    <button type="submit" class="go">Search</button>
+  </form>
+</section>
 
-<form class="card search" method="get" action="{{ url_for('index') }}">
-  <label>Location
-    <select name="location" required>
-      <option value="">Choose…</option>
-      {% for loc in locations %}
-        <option value="{{ loc.id }}" {% if selected.location == loc.id %}selected{% endif %}>{{ loc.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label>Date
-    <input type="date" name="date" min="{{ today }}" value="{{ selected.date }}" required>
-  </label>
-  <label>Guests (optional)
-    <input type="number" name="min_capacity" min="1" value="{{ selected.min_capacity }}" placeholder="Any">
-  </label>
-  <button type="submit">Search</button>
-</form>
-
+<div class="wrap">
 {% if results %}
-  <h2>{{ results[0].location_name }} on {{ selected.date }}
-    <span class="pill">Forecast {{ forecast }}°C</span></h2>
-  <table>
-    <thead><tr><th>Room</th><th>Capacity</th><th>Base price</th><th>Surcharge</th><th>Final price</th><th></th></tr></thead>
-    <tbody>
+  <div class="resulthead">
+    <h2>Rooms in {{ results[0].location_name }} · {{ selected.date }}</h2>
+    <span class="temppill">Forecast {{ forecast }}°C · +{{ results[0].surcharge_pct }}% surcharge</span>
+  </div>
+  <div class="grid">
     {% for r in results %}
-      <tr>
-        <td>{{ r.room_name }}</td>
-        <td>{{ r.capacity }}</td>
-        <td>£{{ '%.2f' % r.base_price }}</td>
-        <td>+{{ r.surcharge_pct }}%</td>
-        <td><strong>£{{ '%.2f' % r.final_price }}</strong></td>
-        <td>
-          {% if not r.available %}
-            <span class="pill muted">Booked</span>
-          {% elif user %}
-            <form method="post" action="{{ url_for('book') }}" class="inline">
-              <input type="hidden" name="room_id" value="{{ r.room_id }}">
-              <input type="hidden" name="date" value="{{ r.date }}">
-              <input type="hidden" name="location" value="{{ r.location_id }}">
-              {% if selected.min_capacity %}<input type="hidden" name="attendees" value="{{ selected.min_capacity }}">{% endif %}
-              <button type="submit">Book</button>
-            </form>
-          {% else %}
-            <a href="{{ url_for('login') }}">Log in to book</a>
-          {% endif %}
-        </td>
-      </tr>
+      <div class="card {{ '' if r.available else 'soldout' }}">
+        <a class="photo" href="{{ url_for('room_detail', room_id=r.room_id, date=r.date) }}">
+          <img src="{{ url_for('static', filename='rooms/' ~ r.room_id ~ '.jpg') }}" alt="{{ r.room_name }}">
+          <span class="cap">Up to {{ r.capacity }}</span>
+          {% if not r.available %}<span class="badge-booked">Booked</span>{% endif %}
+        </a>
+        <div class="card-body">
+          <div class="rname">{{ r.room_name }}</div>
+          <div class="muted-row">{{ r.location_name }}</div>
+          <div class="priceline">
+            <div class="price">
+              <small>Base £{{ '%.0f' % r.base_price }} · +{{ r.surcharge_pct }}%</small>
+              <b>£{{ '%.2f' % r.final_price }}</b> <span class="full">full day</span>
+            </div>
+            {% if r.available %}
+              <a class="view" href="{{ url_for('room_detail', room_id=r.room_id, date=r.date) }}">View &amp; book</a>
+            {% else %}
+              <span class="view disabled">Booked</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
     {% endfor %}
-    </tbody>
-  </table>
-  <p class="note">Surcharge bands: 0–2°C from 20°C none · 3–5 +10% · 6–10 +20% · 11–20 +30% · over 20 +50%.</p>
+  </div>
 {% elif selected.location and selected.date %}
-  <p>No rooms match that search.</p>
+  <p class="empty">No rooms match that search.</p>
+{% else %}
+  <div class="resulthead"><h2>Pick a city and date to see rooms</h2></div>
 {% endif %}
+</div>
 {% endblock %}

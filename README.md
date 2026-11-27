@@ -1,160 +1,117 @@
-# Conference Room Booking System (AWS)
+# Conference Room Booking System
 
-Python/Flask microservices on **AWS**: containers on **ECS Fargate**, images in **ECR**,
-an **Application Load Balancer** out front, **Cloud Map** for the internal calls between
-services, **SQS** for booking confirmations, **Secrets Manager** for secrets, **CloudWatch**
-for logs, and **MongoDB Atlas** (free tier) for the NoSQL data. A **GitHub Actions**
-pipeline builds, tests and deploys it.
+This is my implementation for the DevOps and Microservices assignment. It is a web app that lets people book conference rooms in different cities for a whole day. The twist in the brief is that the price of a room changes with the weather: rooms are kept at 20 degrees, so if the forecast for that day is hotter or colder, a surcharge is added to cover the extra heating or cooling.
 
-> Built with AI assistance. If you hand this in, say so in your report and make sure you
-> can explain the pipeline and a live code change in your video.
+I built it as six small services instead of one big program. Each service does one job and runs in its own container. They run on Amazon Web Services and a GitHub Actions pipeline tests and deploys them automatically.
 
-| Service | Folder | Reachable | What it does |
-|---|---|---|---|
-| Front-end | `services/frontend` | public (ALB `/`) | Pages: search, book, my bookings; admin: all bookings, weather demo |
-| Weather Forecast | `services/weather` | public (ALB `/forecast*`) | Stand-alone API. Random temp on first call, stored and reused |
-| Auth | `services/auth` | internal only | Register, login, bcrypt, JWT |
-| Location & Room | `services/locations` | internal only | Locations, rooms, seed data, admin CRUD |
-| Booking | `services/booking` | internal only | Availability, weather price, saves booking, sends to SQS |
-| Notifier | `services/notifier` | internal only | Reads SQS and logs the confirmation email |
+## What the system does
 
-**Demo logins** (seeded): `admin@example.com` / `Admin123!` and `user@example.com` / `User123!`
+A visitor can browse rooms and see the price for a date. To actually book, they have to log in. Once they book a room for a day, nobody else can book that same room on that day. Admins get an extra page that lists every booking.
 
----
+The price works like this. When you look at a room for a date, the booking service asks the weather service for that day's temperature, checks how far it is from 20 degrees, and adds a surcharge:
 
-## 1. Run it on your laptop (needs Docker Desktop)
+- within 2 degrees of 20: no surcharge
+- 3 to 5 degrees off: +10%
+- 6 to 10 degrees off: +20%
+- 11 to 20 degrees off: +30%
+- more than 20 degrees off: +50%
+
+The weather service makes up the temperature (the brief said real weather data was not needed). The important rule is that the first time it is asked about a city and date it picks a random number, saves it, and from then on it always gives back that same saved number. So the price for a booking never changes once it is made.
+
+## The six services
+
+| Service | What it does | Who can reach it |
+|---|---|---|
+| Front end | The web pages people see and click (built with Flask and Jinja2 templates) | Public |
+| Weather | A small API that returns the forecast as JSON. Works on its own | Public |
+| Auth | Sign up and log in. Hashes passwords and hands out login tokens (JWT) | Internal only |
+| Location and Room | Holds the cities and rooms, and loads the starting data | Internal only |
+| Booking | Checks a room is free, works out the price, saves the booking | Internal only |
+| Notifier | A background worker that sends the booking confirmation | Internal only |
+
+Only the front end and the weather API are open to the internet. The other four sit behind them and are not reachable from outside. The weather API is public on its own because the brief asked for it to be a standalone service that anyone can call.
+
+To log in and try it, the system comes with two accounts already set up:
+
+- Admin: `admin@example.com` / `Admin123!`
+- Normal user: `user@example.com` / `User123!`
+
+## How I used NoSQL
+
+The data is stored in MongoDB, which is a NoSQL database. I used it because the things this app stores (a forecast, a booking, a room) are simple, self contained records that are looked up by a key, like "the forecast for London on this date". There is no need for the joins and fixed tables that a relational database like PostgreSQL is built for. Each service has its own separate database, so no service can reach into another one's data directly.
+
+I used MongoDB Atlas, which is MongoDB's own hosted free tier, rather than running a database server myself.
+
+## The AWS parts and why I picked them
+
+| Piece | AWS service | Why |
+|---|---|---|
+| Running the containers | ECS Fargate | Runs containers without me having to manage any servers |
+| Storing the container images | ECR | AWS's own image store, so Fargate can pull from it easily |
+| Sending traffic to the right service | Application Load Balancer | One public entry point that routes by the web address |
+| Services finding each other | Cloud Map | Gives each internal service a name like `auth.crb.local` |
+| The confirmation message | SQS | A queue, so booking does not have to wait for the email to be sent |
+| Keeping secrets out of the code | Secrets Manager | Holds the database password and login key |
+| Logs | CloudWatch | Where I can read what each service is doing |
+
+When someone books a room, the booking service drops a short message onto the SQS queue and carries on. The notifier picks the message up in the background and logs the confirmation. Splitting it this way means a slow email would never hold up the booking.
+
+## Running it on your own machine
+
+You need Docker Desktop. From the project folder:
 
 ```bash
 docker compose up --build
 ```
 
-- Website: http://localhost:8080
-- Weather API: http://localhost:8002/forecast?location=London&date=2027-06-01
+Then open http://localhost:8080 for the website, or http://localhost:8002/forecast?location=London&date=2027-06-01 to call the weather API directly.
 
-SQS is faked with localstack locally, so the booking → notifier flow works the same as on AWS.
+When running locally, the SQS queue is faked with a tool called localstack, so the booking and notifier still talk to each other the same way they do on AWS.
 
-Run the tests:
+To run the tests:
 
 ```bash
 pip install -r requirements-dev.txt
-cd services/booking && pip install -r requirements.txt && pytest -v   # repeat per service
-cd ../.. && pytest -v tests/integration                                # with compose running
+cd services/booking && pip install -r requirements.txt && pytest -v
+cd ../.. && pytest -v tests/integration
 ```
 
----
+## Putting it on AWS
 
-## 2. Get a free MongoDB Atlas database
+I only had to do this setup once. The short version:
 
-1. Sign up at https://www.mongodb.com/cloud/atlas/register
-2. Create a free **M0** cluster (pick an AWS region near you, e.g. London `eu-west-2`).
-3. **Database Access:** add a user and password.
-4. **Network Access:** allow `0.0.0.0/0` (any IP) so Fargate can reach it.
-5. Copy the connection string — it looks like
-   `mongodb+srv://USER:PASS@cluster0.xxxx.mongodb.net/?retryWrites=true&w=majority`
+1. Make a free MongoDB Atlas database and copy its connection string. Allow connections from any address so AWS can reach it.
+2. In a terminal signed in to AWS, run `bash infra/setup-aws.sh`. This creates the image stores and builds all the AWS infrastructure (the cluster, load balancer, queue, secrets, permissions). It prints two settings to add to GitHub.
+3. Run `bash infra/setup-github-oidc.sh <your-user>/<your-repo>`. This sets up a safe way for GitHub to log in to AWS without storing any password. It prints one more setting.
+4. Add those three settings to the GitHub repo under Settings, then start the pipeline.
 
----
+The full step by step with the exact commands is in `infra/` and in my report.
 
-## 3. Put the code on GitHub
+## The CI/CD pipeline
 
-```bash
-git init
-git add .
-git commit -m "Conference room booking system on AWS"
-git branch -M main
-git remote add origin https://github.com/<your-username>/conference-booking.git
-git push -u origin main
-```
+The pipeline lives in `.github/workflows/ci-cd.yml` and runs by itself every time I push code. It goes through these stages in order:
 
-The first push runs lint, unit and integration tests. The deploy jobs fail until steps 4–5 are done — that's expected.
+1. **Check the code style** with Black and Flake8.
+2. **Unit tests**: each service is tested on its own, with fake versions of the database and the other services so the tests are quick.
+3. **Integration tests**: Docker Compose starts the whole system and a test signs up, logs in, and books a room to prove the services work together.
+4. **Build and push**: each service is built into an image, labelled with the commit it came from, and pushed to ECR.
+5. **Deploy**: the new images are rolled out onto ECS.
+6. **Smoke test**: a quick check against the live site to confirm the new version is actually up.
 
----
+If a new version fails its health checks while deploying, ECS automatically puts the old working version back. I did not have to write that rollback myself, it is a setting on the service.
 
-## 4. Create the AWS resources (once, ~10 min)
+A good thing to show for the demo: change a surcharge band in `services/booking/pricing.py`, or some wording on a page, push it, watch the pipeline run, and then refresh the site to see the version at the bottom of the page change.
 
-1. In the AWS console, open **CloudShell** (the `>_` icon, top right).
-2. In CloudShell:
+## Cost and shutting it down
 
-```bash
-git clone https://github.com/<your-username>/conference-booking.git
-cd conference-booking
-export MONGO_URI='mongodb+srv://...'   # the string from step 2
-bash infra/setup-aws.sh
-```
+The two always-on containers and the load balancer cost roughly 1.50 to 2 dollars a day. The Atlas database and the queue are free at this size. When I am finished, `bash infra/teardown.sh` removes everything so it stops costing anything.
 
-It makes the ECR repos and deploys the CloudFormation stack (cluster, load balancer,
-service discovery, SQS, IAM, secrets). At the end it prints the website URL and two
-**variables** for GitHub.
+## If something goes wrong
 
----
+- If a service keeps restarting, it is almost always the database connection. Check the Mongo connection string and that Atlas is allowing connections from any address.
+- If the pipeline fails with a permissions error, check the GitHub settings from the setup steps are correct.
+- To see what a service is doing, look at the `/ecs/crb` log group in CloudWatch. The notifier's log shows each booking confirmation.
 
-## 5. Let GitHub deploy to AWS (once)
+## A note on how this was built
 
-Still in CloudShell:
-
-```bash
-bash infra/setup-github-oidc.sh <your-username>/conference-booking
-```
-
-It prints one **secret**. In GitHub, go to **Settings → Secrets and variables → Actions**:
-
-| Type | Name | Value |
-|---|---|---|
-| Variable | `AWS_REGION` | from step 4 (e.g. `eu-west-2`) |
-| Variable | `ECR_REGISTRY` | from step 4 (`<account>.dkr.ecr.<region>.amazonaws.com`) |
-| Secret | `AWS_ROLE_ARN` | from step 5 |
-
-Then **Actions → CI/CD → Run workflow**. The first run builds the images, creates the
-ECS services and deploys them. When it's green, open the website URL. The footer shows
-the deployed version (the commit SHA).
-
----
-
-## 6. The pipeline (`.github/workflows/ci-cd.yml`)
-
-| Stage | Runs on | What happens |
-|---|---|---|
-| 1. Lint | every push / PR | Black + Flake8 |
-| 2. Unit tests | every push / PR | pytest per service (mongomock; moto fakes SQS; fakes for the other services) |
-| 3. Integration tests | every push / PR | Docker Compose starts everything; full register → book → price journey |
-| 4. Build + push | main only | One image per service, tagged with the commit SHA, pushed to ECR |
-| 5. Deploy | main only | `infra/deploy.sh`: new task definition per service, then ECS rolling update |
-| 6. Smoke test | main only | `scripts/smoke_test.sh` hits the live load balancer and checks the version |
-
-**Rollback:** ECS runs with the *deployment circuit breaker* on, so if the new tasks fail
-their health checks it puts the previous version back on its own — no manual step.
-
-**Demo idea for the video:** change a surcharge band in `services/booking/pricing.py`
-(and its test), or some text in `services/frontend/templates/index.html`. Push to main,
-watch the stages go green, then refresh the site — the footer version changes.
-
----
-
-## 7. How the pieces talk
-
-- The **load balancer** sends `/` to the front-end and `/forecast*` to the weather API.
-  Those are the only two services on the internet.
-- Auth, locations and booking are **internal only**. Services find each other by name
-  through Cloud Map: `http://auth.crb.local:8000`, `http://weather.crb.local:8000`, etc.
-- Booking calls weather for the temperature, works out the price, saves the booking, and
-  drops a message on **SQS**. The **notifier** reads that queue and logs the confirmation.
-- Secrets (JWT key, Mongo URI, session key) live in **Secrets Manager** and are injected
-  into the containers by ECS — they're never in the code or the images.
-
----
-
-## 8. Costs and clean-up
-
-- Two Fargate tasks are small but always on, plus the load balancer — roughly **$1.50–2 a day**.
-- Atlas M0 and SQS at this scale are free.
-- After marking: `bash infra/teardown.sh` removes the services and the stack.
-
-## Troubleshooting
-
-- **Deploy job fails on the very first run with "service not found":** it shouldn't —
-  `deploy.sh` creates the services if they're missing. If a single service fails to start,
-  check its log in CloudWatch under `/ecs/crb`.
-- **Tasks keep restarting:** usually the Mongo URI or Atlas network access. Check the
-  `crb/mongo-uri` secret and that Atlas allows `0.0.0.0/0`.
-- **`AccessDenied` in the pipeline:** check the `AWS_ROLE_ARN` secret and that step 5 ran
-  with the right `<user>/<repo>`.
-- **Logs:** CloudWatch → log group `/ecs/crb`. The notifier stream shows each confirmation.
+I used AI assistance while building this project. I understand how each part works and can explain the architecture, the services, and the pipeline.

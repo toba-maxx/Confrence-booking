@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ 'All bookings' if admin else 'My bookings' }}{% endblock %}
+{% block title %}{{ 'All bookings' if admin else 'My bookings' }}</div>
+{% endblock %}
 {% block content %}
+<div class="page">
 <h1>{{ 'All bookings' if admin else 'My bookings' }}</h1>
 {% if admin %}
 <form class="card search" method="get">

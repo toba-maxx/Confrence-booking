@@ -94,4 +94,4 @@ def test_full_booking_journey():
 
 def test_frontend_home_page():
     r = requests.get(FRONTEND)
-    assert r.status_code == 200 and "Book a conference room" in r.text
+    assert r.status_code == 200 and "Find the right room" in r.text

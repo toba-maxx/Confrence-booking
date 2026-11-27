@@ -73,7 +73,7 @@ def login(client):
 def test_home_page_lists_locations(ctx):
     client, _ = ctx
     page = client.get("/").get_data(as_text=True)
-    assert "London" in page and "Book a conference room" in page
+    assert "London" in page and "Find the right room" in page
 
 
 def test_search_shows_price_and_forecast(ctx):

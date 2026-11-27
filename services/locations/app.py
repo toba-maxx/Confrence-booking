@@ -51,6 +51,7 @@ def room_out(room, loc=None):
         "capacity": room["capacity"],
         "base_price": room["base_price"],
         "location_id": room["location_id"],
+        "amenities": room.get("amenities", []),
     }
     if loc:
         out["location_name"] = loc["name"]

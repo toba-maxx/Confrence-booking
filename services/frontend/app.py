@@ -106,6 +106,18 @@ def create_app(api=None):
             selected={"location": location, "date": date, "min_capacity": min_capacity},
         )
 
+    @app.get("/room/<room_id>")
+    def room_detail(room_id):
+        date = request.args.get("date") or today()
+        status, body = api.call("locations", "GET", "/rooms/" + room_id)
+        if status != 200:
+            flash("Room not found.", "error")
+            return redirect(url_for("index"))
+        room = body["room"]
+        s, q = api.call("booking", "GET", "/quote", params={"room_id": room_id, "date": date})
+        quote = q.get("quote") if s == 200 else None
+        return render_template("room.html", room=room, quote=quote, date=date)
+
     @app.post("/book")
     def book():
         redirect_resp = login_required()

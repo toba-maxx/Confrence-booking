@@ -4,9 +4,9 @@
     "name": "London",
     "address": "1 King William Street, London EC4N 7AR",
     "rooms": [
-      {"_id": "lon-thames", "name": "Thames Room", "capacity": 20, "base_price": 120},
-      {"_id": "lon-shard", "name": "Shard Suite", "capacity": 50, "base_price": 250},
-      {"_id": "lon-pod", "name": "Pod 3", "capacity": 6, "base_price": 60}
+      {"_id": "lon-thames", "name": "Thames Room", "capacity": 20, "base_price": 120, "amenities": ["Projector & 4K screen", "Video conferencing", "Whiteboard wall", "River view"]},
+      {"_id": "lon-shard", "name": "Shard Suite", "capacity": 50, "base_price": 250, "amenities": ["Stage & lectern", "Full AV system", "Catering area", "Breakout space"]},
+      {"_id": "lon-pod", "name": "Pod 3", "capacity": 6, "base_price": 60, "amenities": ["Wall screen", "Quiet zone", "Coffee machine"]}
     ]
   },
   {
@@ -14,8 +14,8 @@
     "name": "Manchester",
     "address": "10 Piccadilly, Manchester M1 1AA",
     "rooms": [
-      {"_id": "man-irwell", "name": "Irwell Room", "capacity": 12, "base_price": 80},
-      {"_id": "man-mill", "name": "Mill Hall", "capacity": 40, "base_price": 180}
+      {"_id": "man-irwell", "name": "Irwell Room", "capacity": 12, "base_price": 80, "amenities": ["Screen", "Video conferencing", "Whiteboard"]},
+      {"_id": "man-mill", "name": "Mill Hall", "capacity": 40, "base_price": 180, "amenities": ["Stage", "AV system", "Catering area", "Natural light"]}
     ]
   },
   {
@@ -23,8 +23,8 @@
     "name": "Birmingham",
     "address": "25 Colmore Row, Birmingham B3 2BS",
     "rooms": [
-      {"_id": "bir-bullring", "name": "Bullring Room", "capacity": 16, "base_price": 90},
-      {"_id": "bir-canal", "name": "Canal Suite", "capacity": 30, "base_price": 150}
+      {"_id": "bir-bullring", "name": "Bullring Room", "capacity": 16, "base_price": 90, "amenities": ["Projector", "Whiteboard", "Tea & coffee"]},
+      {"_id": "bir-canal", "name": "Canal Suite", "capacity": 30, "base_price": 150, "amenities": ["Large screen", "Video conferencing", "Catering area", "City view"]}
     ]
   },
   {
@@ -32,8 +32,8 @@
     "name": "Edinburgh",
     "address": "5 Princes Street, Edinburgh EH2 2AN",
     "rooms": [
-      {"_id": "edi-castle", "name": "Castle Room", "capacity": 10, "base_price": 75},
-      {"_id": "edi-forth", "name": "Forth Hall", "capacity": 60, "base_price": 260}
+      {"_id": "edi-castle", "name": "Castle Room", "capacity": 10, "base_price": 75, "amenities": ["Screen", "Whiteboard", "Castle view", "Tea & coffee"]},
+      {"_id": "edi-forth", "name": "Forth Hall", "capacity": 60, "base_price": 260, "amenities": ["Stage & lectern", "Full AV system", "Catering area", "Cloakroom"]}
     ]
   },
   {
@@ -41,9 +41,9 @@
     "name": "Dundee",
     "address": "Nethergate, Dundee DD1 4HN",
     "rooms": [
-      {"_id": "dun-tay", "name": "Tay Room", "capacity": 8, "base_price": 50},
-      {"_id": "dun-discovery", "name": "Discovery Suite", "capacity": 25, "base_price": 110},
-      {"_id": "dun-law", "name": "Law Hall", "capacity": 45, "base_price": 170}
+      {"_id": "dun-tay", "name": "Tay Room", "capacity": 8, "base_price": 50, "amenities": ["Wall screen", "Whiteboard", "River view"]},
+      {"_id": "dun-discovery", "name": "Discovery Suite", "capacity": 25, "base_price": 110, "amenities": ["Projector", "Video conferencing", "Breakout space", "Natural light"]},
+      {"_id": "dun-law", "name": "Law Hall", "capacity": 45, "base_price": 170, "amenities": ["Stage", "AV system", "Catering area", "Step-free access"]}
     ]
   }
 ]

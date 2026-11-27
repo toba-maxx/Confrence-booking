@@ -42,7 +42,7 @@ code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/forecast?location=London&da
 [ "$code" = "400" ] || { echo "Expected 400, got $code"; exit 1; }
 
 echo "4) Home page and room search render"
-retry "$BASE/" | grep -q "Book a conference room"
-retry "$BASE/?location=london&date=$DATE" | grep -q "Final price"
+retry "$BASE/" | grep -q "Find the right room"
+retry "$BASE/?location=london&date=$DATE" | grep -q "surcharge"
 
 echo "Smoke test passed."

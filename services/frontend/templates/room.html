@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ room.name }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('index') }}">Find a room</a> › {{ room.location_name }} › {{ room.name }}</div>
+<div class="detail">
+  <div class="detail-main">
+    <div class="heroimg">
+      <img src="{{ url_for('static', filename='rooms/' ~ room.id ~ '.jpg') }}" alt="{{ room.name }}">
+      <span class="badge">Seats up to {{ room.capacity }}</span>
+    </div>
+    <h1>{{ room.name }}</h1>
+    <div class="sub">
+      <span>{{ room.location_name }}</span>
+      <span>Full-day booking</span>
+    </div>
+    {% if room.amenities %}
+    <div class="section">
+      <h3>What's in the room</h3>
+      <div class="feat">
+        {% for a in room.amenities %}<div>{{ a }}</div>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="section">
+      <h3>About</h3>
+      <p>A comfortable space for meetings and team days, kept at 20°C. The day's heating or cooling is built into the price.</p>
+    </div>
+  </div>
+
+  <aside class="panel">
+    {% if quote %}
+      <div class="temp">
+        <b>{{ quote.temp }}°C</b>
+        <span>forecast for {{ date }} · +{{ quote.surcharge_pct }}% surcharge</span>
+      </div>
+      <div class="when">
+        <b>{{ date }}</b>
+        Full day · 09:00–18:00 · the room is yours all day
+      </div>
+      <div class="row"><span>Base price</span><span>£{{ '%.2f' % quote.base_price }}</span></div>
+      <div class="row"><span>Weather surcharge (+{{ quote.surcharge_pct }}%)</span>
+        <span class="g">£{{ '%.2f' % (quote.final_price - quote.base_price) }}</span></div>
+      <div class="row total"><span>Total</span><span>£{{ '%.2f' % quote.final_price }}</span></div>
+
+      {% if quote.available %}
+        {% if user %}
+          <form method="post" action="{{ url_for('book') }}">
+            <input type="hidden" name="room_id" value="{{ room.id }}">
+            <input type="hidden" name="date" value="{{ date }}">
+            <input type="hidden" name="location" value="{{ room.location_id }}">
+            <button class="book" type="submit">Book this room</button>
+          </form>
+          <div class="note">Free to hold · you won't be charged in this demo</div>
+        {% else %}
+          <a class="book" href="{{ url_for('login') }}">Log in to book</a>
+        {% endif %}
+      {% else %}
+        <div class="book disabled">Already booked on this date</div>
+        <div class="note">Try another date or room</div>
+      {% endif %}
+    {% else %}
+      <p>Could not load pricing for this room right now.</p>
+      <a class="book" href="{{ url_for('index') }}">Back to search</a>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
