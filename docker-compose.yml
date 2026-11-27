@@ -1,0 +1,86 @@
+# Runs the whole system on your machine: docker compose up --build
+# Front-end: http://localhost:8080
+# Weather API: http://localhost:8002/forecast?location=London&date=YYYY-MM-DD
+#
+# SQS is faked with localstack so the booking -> notifier flow works locally too.
+x-common-env: &common-env
+  MONGO_URI: mongodb://mongo:27017
+  JWT_SECRET: local-compose-jwt-secret-at-least-32-chars
+  AWS_REGION: eu-west-2
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  SQS_ENDPOINT: http://localstack:4566
+  QUEUE_URL: http://localstack:4566/000000000000/booking-confirmations
+
+services:
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:3
+    environment: { SERVICES: sqs }
+    ports: ["4566:4566"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      retries: 10
+
+  # one-off: make the queue before booking/notifier start
+  queue-setup:
+    image: amazon/aws-cli
+    environment: { AWS_ACCESS_KEY_ID: test, AWS_SECRET_ACCESS_KEY: test, AWS_REGION: eu-west-2 }
+    entrypoint: ["aws", "--endpoint-url=http://localstack:4566", "sqs", "create-queue", "--queue-name", "booking-confirmations"]
+    depends_on:
+      localstack: { condition: service_healthy }
+
+  auth:
+    build: { context: ., dockerfile: services/auth/Dockerfile }
+    environment: { <<: *common-env, DB_NAME: auth_db }
+    ports: ["8001:8000"]
+    depends_on: { mongo: { condition: service_healthy } }
+
+  weather:
+    build: { context: ., dockerfile: services/weather/Dockerfile }
+    environment: { <<: *common-env, DB_NAME: weather_db }
+    ports: ["8002:8000"]
+    depends_on: { mongo: { condition: service_healthy } }
+
+  locations:
+    build: { context: ., dockerfile: services/locations/Dockerfile }
+    environment: { <<: *common-env, DB_NAME: location_db }
+    ports: ["8003:8000"]
+    depends_on: { mongo: { condition: service_healthy } }
+
+  booking:
+    build: { context: ., dockerfile: services/booking/Dockerfile }
+    environment:
+      <<: *common-env
+      DB_NAME: booking_db
+      LOCATION_URL: http://locations:8000
+      WEATHER_URL: http://weather:8000
+    ports: ["8004:8000"]
+    depends_on:
+      mongo: { condition: service_healthy }
+      localstack: { condition: service_healthy }
+
+  notifier:
+    build: { context: ., dockerfile: services/notifier/Dockerfile }
+    environment: *common-env
+    depends_on:
+      localstack: { condition: service_healthy }
+
+  frontend:
+    build: { context: ., dockerfile: services/frontend/Dockerfile }
+    environment:
+      SESSION_SECRET: local-session-secret
+      AUTH_URL: http://auth:8000
+      WEATHER_URL: http://weather:8000
+      LOCATION_URL: http://locations:8000
+      BOOKING_URL: http://booking:8000
+    ports: ["8080:8000"]
+    depends_on: [auth, weather, locations, booking]

@@ -1,0 +1,263 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Platform for the Conference Room Booking System: ECS cluster, load balancer,
+  service discovery, SQS queue, IAM roles, security groups and secrets.
+  The ECS services themselves are created by infra/register-services.sh, which
+  reads the outputs below. MongoDB is Atlas (free tier), passed in as a param.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC to run in (the default VPC is fine)
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Two or more public subnets in that VPC
+  MongoUri:
+    Type: String
+    NoEcho: true
+    Description: MongoDB Atlas connection string (mongodb+srv://...)
+
+Resources:
+
+  # --- networking -------------------------------------------------------
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Public access to the load balancer on port 80
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  ServiceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Traffic for the containers
+      VpcId: !Ref VpcId
+
+  # load balancer -> containers (front-end and weather)
+  AlbToServices:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref ServiceSecurityGroup
+      IpProtocol: tcp
+      FromPort: 8000
+      ToPort: 8000
+      SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  # containers -> each other (front-end -> auth, booking -> weather, etc.)
+  ServicesToServices:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref ServiceSecurityGroup
+      IpProtocol: tcp
+      FromPort: 8000
+      ToPort: 8000
+      SourceSecurityGroupId: !Ref ServiceSecurityGroup
+
+  # --- load balancer ----------------------------------------------------
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: crb-alb
+      Type: application
+      Scheme: internet-facing
+      Subnets: !Ref SubnetIds
+      SecurityGroups: [!Ref AlbSecurityGroup]
+
+  FrontendTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: crb-frontend
+      Port: 8000
+      Protocol: HTTP
+      VpcId: !Ref VpcId
+      TargetType: ip
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+
+  WeatherTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: crb-weather
+      Port: 8000
+      Protocol: HTTP
+      VpcId: !Ref VpcId
+      TargetType: ip
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref FrontendTargetGroup
+
+  # the weather API is public and standalone, so give it its own path
+  WeatherRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: 10
+      Conditions:
+        - Field: path-pattern
+          Values: ["/forecast", "/forecast/*"]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref WeatherTargetGroup
+
+  # --- service discovery (internal DNS: auth.crb.local, etc.) ------------
+
+  Namespace:
+    Type: AWS::ServiceDiscovery::PrivateDnsNamespace
+    Properties:
+      Name: crb.local
+      Vpc: !Ref VpcId
+
+  AuthDiscovery:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: auth
+      NamespaceId: !Ref Namespace
+      DnsConfig: { DnsRecords: [{ Type: A, TTL: 10 }] }
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
+
+  LocationsDiscovery:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: locations
+      NamespaceId: !Ref Namespace
+      DnsConfig: { DnsRecords: [{ Type: A, TTL: 10 }] }
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
+
+  WeatherDiscovery:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: weather
+      NamespaceId: !Ref Namespace
+      DnsConfig: { DnsRecords: [{ Type: A, TTL: 10 }] }
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
+
+  BookingDiscovery:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: booking
+      NamespaceId: !Ref Namespace
+      DnsConfig: { DnsRecords: [{ Type: A, TTL: 10 }] }
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
+
+  # --- queue ------------------------------------------------------------
+
+  ConfirmationsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: booking-confirmations
+      MessageRetentionPeriod: 86400
+
+  # --- secrets ----------------------------------------------------------
+
+  JwtSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: crb/jwt-secret
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+
+  MongoSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: crb/mongo-uri
+      SecretString: !Ref MongoUri
+
+  SessionSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: crb/session-secret
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+
+  # --- logging ----------------------------------------------------------
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /ecs/crb
+      RetentionInDays: 7
+
+  # --- IAM --------------------------------------------------------------
+
+  # ECS uses this to pull images, write logs and read the secrets
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Policies:
+        - PolicyName: read-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref JwtSecret, !Ref MongoSecret, !Ref SessionSecret]
+
+  # the running containers use this: booking sends, notifier receives
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: use-the-queue
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource: !GetAtt ConfirmationsQueue.Arn
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: crb-cluster
+
+Outputs:
+  ClusterName: { Value: !Ref Cluster }
+  ServiceSecurityGroup: { Value: !Ref ServiceSecurityGroup }
+  FrontendTargetGroupArn: { Value: !Ref FrontendTargetGroup }
+  WeatherTargetGroupArn: { Value: !Ref WeatherTargetGroup }
+  AuthDiscoveryArn: { Value: !GetAtt AuthDiscovery.Arn }
+  LocationsDiscoveryArn: { Value: !GetAtt LocationsDiscovery.Arn }
+  WeatherDiscoveryArn: { Value: !GetAtt WeatherDiscovery.Arn }
+  BookingDiscoveryArn: { Value: !GetAtt BookingDiscovery.Arn }
+  ExecutionRoleArn: { Value: !GetAtt ExecutionRole.Arn }
+  TaskRoleArn: { Value: !GetAtt TaskRole.Arn }
+  LogGroupName: { Value: !Ref LogGroup }
+  QueueUrl: { Value: !Ref ConfirmationsQueue }
+  JwtSecretArn: { Value: !Ref JwtSecret }
+  MongoSecretArn: { Value: !Ref MongoSecret }
+  SessionSecretArn: { Value: !Ref SessionSecret }
+  Subnets: { Value: !Join [",", !Ref SubnetIds] }
+  AlbUrl: { Value: !Sub "http://${LoadBalancer.DNSName}" }

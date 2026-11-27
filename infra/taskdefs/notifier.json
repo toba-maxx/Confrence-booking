@@ -1,0 +1,28 @@
+{
+  "family": "crb-notifier",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512",
+  "executionRoleArn": "${EXECUTION_ROLE}",
+  "taskRoleArn": "${TASK_ROLE}",
+  "containerDefinitions": [
+    {
+      "name": "notifier",
+      "image": "${IMAGE}",
+      "essential": true,
+      "environment": [
+        { "name": "AWS_REGION", "value": "${REGION}" },
+        { "name": "QUEUE_URL", "value": "${QUEUE_URL}" }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "${LOG_GROUP}",
+          "awslogs-region": "${REGION}",
+          "awslogs-stream-prefix": "notifier"
+        }
+      }
+    }
+  ]
+}

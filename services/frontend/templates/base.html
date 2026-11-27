@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}RoomBook{% endblock %} · Conference Room Booking</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">RoomBook</a>
+    <nav>
+      <a href="{{ url_for('index') }}">Find a room</a>
+      {% if user %}
+        <a href="{{ url_for('my_bookings') }}">My bookings</a>
+        {% if user.role == 'admin' %}<a href="{{ url_for('admin_bookings') }}">All bookings</a><a href="{{ url_for('forecast') }}">Weather API</a>{% endif %}
+        <span class="who">{{ user.name }}{% if user.role == 'admin' %} (admin){% endif %}</span>
+        <a href="{{ url_for('logout') }}">Log out</a>
+      {% else %}
+        <a href="{{ url_for('login') }}">Log in</a>
+        <a class="button small" href="{{ url_for('register') }}">Sign up</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer>Conference Room Booking System · microservices on AWS ECS Fargate · version {{ version }}</footer>
+</body>
+</html>

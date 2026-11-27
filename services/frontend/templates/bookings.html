@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ 'All bookings' if admin else 'My bookings' }}{% endblock %}
+{% block content %}
+<h1>{{ 'All bookings' if admin else 'My bookings' }}</h1>
+{% if admin %}
+<form class="card search" method="get">
+  <label>Location
+    <select name="location_id">
+      <option value="">All</option>
+      {% for loc in locations %}
+        <option value="{{ loc.id }}" {% if filters.location_id == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Date <input type="date" name="date" value="{{ filters.date }}"></label>
+  <button type="submit">Filter</button>
+</form>
+{% endif %}
+{% if bookings %}
+<table>
+  <thead><tr>
+    <th>Date</th><th>Location</th><th>Room</th>{% if admin %}<th>Booked by</th>{% endif %}
+    <th>Forecast</th><th>Base</th><th>Surcharge</th><th>Final price</th>
+  </tr></thead>
+  <tbody>
+  {% for b in bookings %}
+    <tr>
+      <td>{{ b.date }}</td><td>{{ b.location_name }}</td><td>{{ b.room_name }}</td>
+      {% if admin %}<td>{{ b.user_name }}<br><small>{{ b.user_email }}</small></td>{% endif %}
+      <td>{{ b.temp }}°C</td><td>£{{ '%.2f' % b.base_price }}</td><td>+{{ b.surcharge_pct }}%</td>
+      <td><strong>£{{ '%.2f' % b.final_price }}</strong></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="note">{{ bookings|length }} booking{{ '' if bookings|length == 1 else 's' }}.</p>
+{% else %}
+<p>No bookings yet. <a href="{{ url_for('index') }}">Find a room</a>.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Weather API{% endblock %}
+{% block content %}
+<h1>Weather Forecast API</h1>
+<p class="lead">A stand-alone service. The first request for a location and date generates a temperature; every later request returns the same stored value.</p>
+<form class="card search" method="get">
+  <label>Location
+    <select name="location" required>
+      {% for loc in locations %}<option value="{{ loc.name }}" {% if request.args.location == loc.name %}selected{% endif %}>{{ loc.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Date <input type="date" name="date" value="{{ request.args.date or today }}" required></label>
+  <button type="submit">Get forecast</button>
+</form>
+{% if result %}
+  <h2>JSON response</h2>
+  <pre class="json">{{ result | tojson(indent=2) }}</pre>
+{% endif %}
+{% endblock %}

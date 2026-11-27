@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Log in' if mode == 'login' else 'Sign up' }}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{{ 'Log in' if mode == 'login' else 'Create an account' }}</h1>
+  <form method="post">
+    {% if mode == 'register' %}<label>Name <input name="name" required></label>{% endif %}
+    <label>Email <input type="email" name="email" required></label>
+    <label>Password <input type="password" name="password" minlength="{{ 8 if mode == 'register' else 1 }}" required></label>
+    <button type="submit">{{ 'Log in' if mode == 'login' else 'Sign up' }}</button>
+  </form>
+  {% if mode == 'login' %}
+    <p class="note">No account? <a href="{{ url_for('register') }}">Sign up</a>.</p>
+  {% else %}
+    <p class="note">Already registered? <a href="{{ url_for('login') }}">Log in</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

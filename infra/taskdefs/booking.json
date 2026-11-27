@@ -1,0 +1,36 @@
+{
+  "family": "crb-booking",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512",
+  "executionRoleArn": "${EXECUTION_ROLE}",
+  "taskRoleArn": "${TASK_ROLE}",
+  "containerDefinitions": [
+    {
+      "name": "booking",
+      "image": "${IMAGE}",
+      "essential": true,
+      "portMappings": [{ "containerPort": 8000 }],
+      "environment": [
+        { "name": "DB_NAME", "value": "booking_db" },
+        { "name": "AWS_REGION", "value": "${REGION}" },
+        { "name": "QUEUE_URL", "value": "${QUEUE_URL}" },
+        { "name": "LOCATION_URL", "value": "http://locations.crb.local:8000" },
+        { "name": "WEATHER_URL", "value": "http://weather.crb.local:8000" }
+      ],
+      "secrets": [
+        { "name": "JWT_SECRET", "valueFrom": "${JWT_SECRET_ARN}" },
+        { "name": "MONGO_URI", "valueFrom": "${MONGO_SECRET_ARN}" }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "${LOG_GROUP}",
+          "awslogs-region": "${REGION}",
+          "awslogs-stream-prefix": "booking"
+        }
+      }
+    }
+  ]
+}

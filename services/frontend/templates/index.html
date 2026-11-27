@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Find a room{% endblock %}
+{% block content %}
+<h1>Book a conference room</h1>
+<p class="lead">Rooms are booked for a full day. The price includes a heating or cooling surcharge based on the forecast for that day.</p>
+
+<form class="card search" method="get" action="{{ url_for('index') }}">
+  <label>Location
+    <select name="location" required>
+      <option value="">Choose…</option>
+      {% for loc in locations %}
+        <option value="{{ loc.id }}" {% if selected.location == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Date
+    <input type="date" name="date" min="{{ today }}" value="{{ selected.date }}" required>
+  </label>
+  <label>Guests (optional)
+    <input type="number" name="min_capacity" min="1" value="{{ selected.min_capacity }}" placeholder="Any">
+  </label>
+  <button type="submit">Search</button>
+</form>
+
+{% if results %}
+  <h2>{{ results[0].location_name }} on {{ selected.date }}
+    <span class="pill">Forecast {{ forecast }}°C</span></h2>
+  <table>
+    <thead><tr><th>Room</th><th>Capacity</th><th>Base price</th><th>Surcharge</th><th>Final price</th><th></th></tr></thead>
+    <tbody>
+    {% for r in results %}
+      <tr>
+        <td>{{ r.room_name }}</td>
+        <td>{{ r.capacity }}</td>
+        <td>£{{ '%.2f' % r.base_price }}</td>
+        <td>+{{ r.surcharge_pct }}%</td>
+        <td><strong>£{{ '%.2f' % r.final_price }}</strong></td>
+        <td>
+          {% if not r.available %}
+            <span class="pill muted">Booked</span>
+          {% elif user %}
+            <form method="post" action="{{ url_for('book') }}" class="inline">
+              <input type="hidden" name="room_id" value="{{ r.room_id }}">
+              <input type="hidden" name="date" value="{{ r.date }}">
+              <input type="hidden" name="location" value="{{ r.location_id }}">
+              {% if selected.min_capacity %}<input type="hidden" name="attendees" value="{{ selected.min_capacity }}">{% endif %}
+              <button type="submit">Book</button>
+            </form>
+          {% else %}
+            <a href="{{ url_for('login') }}">Log in to book</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="note">Surcharge bands: 0–2°C from 20°C none · 3–5 +10% · 6–10 +20% · 11–20 +30% · over 20 +50%.</p>
+{% elif selected.location and selected.date %}
+  <p>No rooms match that search.</p>
+{% endif %}
+{% endblock %}

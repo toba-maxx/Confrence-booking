@@ -1,0 +1,118 @@
+# CI/CD for the Conference Room Booking System (AWS).
+# Pull requests: lint -> unit tests -> integration tests.
+# Push to main: all of the above, then build + push images to ECR, deploy to
+# ECS, and smoke test. ECS rolls a bad deployment back on its own.
+
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # needed to log in to AWS with OIDC
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    name: 1. Lint (Flake8 + Black)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - run: pip install flake8==7.1.1 black==24.10.0
+      - run: black --check services tests
+      - run: flake8 services tests
+
+  unit-tests:
+    name: 2. Unit tests (${{ matrix.service }})
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth, weather, locations, booking, frontend, notifier]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - run: pip install -r services/${{ matrix.service }}/requirements.txt -r requirements-dev.txt
+      - name: Run pytest
+        working-directory: services/${{ matrix.service }}
+        run: pytest -v --junitxml=report.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-${{ matrix.service }}
+          path: services/${{ matrix.service }}/report.xml
+
+  integration-tests:
+    name: 3. Integration tests (Docker Compose)
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - name: Start everything
+        run: docker compose up -d --build
+      - run: pip install pytest==8.3.4 requests==2.32.3
+      - name: Run the end-to-end journey
+        run: pytest -v tests/integration
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
+
+  build-and-push:
+    name: 4. Build + push to ECR (${{ matrix.service }})
+    needs: integration-tests
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [auth, weather, locations, booking, frontend, notifier]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push (tagged with the commit SHA and latest)
+        run: |
+          REPO="$ECR_REGISTRY/crb/${{ matrix.service }}"
+          docker build -f services/${{ matrix.service }}/Dockerfile \
+            --build-arg APP_VERSION="${GITHUB_SHA::7}" \
+            -t "$REPO:${{ github.sha }}" -t "$REPO:latest" .
+          docker push "$REPO:${{ github.sha }}"
+          docker push "$REPO:latest"
+
+  deploy:
+    name: 5-6. Deploy to ECS + smoke test
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Deploy the new images (ECS rolls back on its own if they're unhealthy)
+        run: IMAGE_TAG=${{ github.sha }} bash infra/deploy.sh
+      - name: Smoke test the live system
+        run: |
+          BASE=$(aws cloudformation describe-stacks --stack-name crb-platform \
+            --query "Stacks[0].Outputs[?OutputKey=='AlbUrl'].OutputValue" --output text)
+          echo "Live at: $BASE" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/smoke_test.sh "$BASE" "${GITHUB_SHA::7}"
