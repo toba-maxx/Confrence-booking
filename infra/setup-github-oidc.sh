@@ -19,6 +19,15 @@ if ! aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$OIDC_
     --thumbprint-list 6938fd4d98bab03faadb97b34396831e3780aea1 >/dev/null
 fi
 
+# GitHub may send the OIDC "sub" claim in its immutable-ID form
+# (repo:owner@<owner-id>/name@<repo-id>:ref:...) instead of repo:owner/name:ref:...
+# Trust both, pinning the IDs so a renamed/recreated repo can't take over the role.
+IDS=$(curl -fsS "https://api.github.com/repos/${REPO}" \
+  | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['owner']['id'],d['id'])") \
+  || { echo "Could not look up GitHub IDs for $REPO (is it public and spelled right?)" >&2; exit 1; }
+read -r OWNER_ID REPO_ID <<<"$IDS"
+SUB_ID_FORM="repo:${REPO%%/*}@${OWNER_ID}/${REPO#*/}@${REPO_ID}:ref:refs/heads/main"
+
 echo "==> Role $ROLE that trusts pushes to main in $REPO"
 TRUST=$(cat <<EOF
 {
@@ -28,8 +37,10 @@ TRUST=$(cat <<EOF
     "Principal": { "Federated": "$OIDC_ARN" },
     "Action": "sts:AssumeRoleWithWebIdentity",
     "Condition": {
-      "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
-      "StringLike": { "token.actions.githubusercontent.com:sub": "repo:${REPO}:ref:refs/heads/main" }
+      "StringEquals": {
+        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+        "token.actions.githubusercontent.com:sub": ["repo:${REPO}:ref:refs/heads/main", "${SUB_ID_FORM}"]
+      }
     }
   }]
 }
